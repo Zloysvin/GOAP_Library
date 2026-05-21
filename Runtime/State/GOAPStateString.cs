@@ -13,16 +13,10 @@ namespace GOAP
         public override object Value
         {
             get => stringValue;
-            set => stringValue = value?.ToString() ?? "";
-        }
-
-        public string StringValue
-        {
-            get => stringValue;
             set
             {
                 var oldValue = stringValue;
-                stringValue = value ?? "";
+                stringValue = value?.ToString() ?? "";
                 if (oldValue != stringValue)
                 {
                     FireStateUpdated();
@@ -30,19 +24,10 @@ namespace GOAP
             }
         }
 
-        public GOAPStateString(string stateName, string initialValue) 
+        public GOAPStateString(string stateName, string initialValue)
             : base(stateName, null, initialValue)
         {
             stringValue = initialValue ?? "";
-        }
-
-        public override void SetValue(object value, bool fireEvent = true)
-        {
-            stringValue = value?.ToString() ?? "";
-            if (fireEvent)
-            {
-                FireStateUpdated();
-            }
         }
 
         public override Type GetValueType() => typeof(string);

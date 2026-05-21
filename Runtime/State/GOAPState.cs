@@ -40,11 +40,6 @@ namespace GOAP
         }
 
         /// <summary>
-        /// Sets the value and optionally fires the update event.
-        /// </summary>
-        public abstract void SetValue(object value, bool fireEvent = true);
-
-        /// <summary>
         /// Returns the type of value this state holds.
         /// </summary>
         public abstract Type GetValueType();

@@ -178,7 +178,7 @@ namespace GOAP
                     var state = agentState.GetState(Effects[i].StateName);
                     if (state != null)
                     {
-                        state.SetValue(oldValues[i]);
+                        state.Value = oldValues[i];
                     }
                 }
             }

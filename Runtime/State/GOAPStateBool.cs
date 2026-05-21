@@ -13,36 +13,21 @@ namespace GOAP
         public override object Value
         {
             get => boolValue;
-            set => boolValue = value is bool b ? b : bool.Parse(value.ToString());
-        }
-
-        public bool BoolValue
-        {
-            get => boolValue;
             set
             {
                 var oldValue = boolValue;
-                boolValue = value;
-                if (oldValue != value)
+                boolValue = value is bool b ? b : bool.Parse(value.ToString());
+                if (oldValue != boolValue)
                 {
                     FireStateUpdated();
                 }
             }
         }
 
-        public GOAPStateBool(string stateName, bool initialValue) 
+        public GOAPStateBool(string stateName, bool initialValue)
             : base(stateName, null, initialValue)
         {
             boolValue = initialValue;
-        }
-
-        public override void SetValue(object value, bool fireEvent = true)
-        {
-            boolValue = value is bool b ? b : bool.Parse(value.ToString());
-            if (fireEvent)
-            {
-                FireStateUpdated();
-            }
         }
 
         public override Type GetValueType() => typeof(bool);

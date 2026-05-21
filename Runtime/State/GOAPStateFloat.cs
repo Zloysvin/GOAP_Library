@@ -13,36 +13,21 @@ namespace GOAP
         public override object Value
         {
             get => floatValue;
-            set => floatValue = value is float f ? f : float.Parse(value.ToString());
-        }
-
-        public float FloatValue
-        {
-            get => floatValue;
             set
             {
                 var oldValue = floatValue;
-                floatValue = value;
-                if (oldValue != value)
+                floatValue = value is float f ? f : float.Parse(value.ToString());
+                if (oldValue != floatValue)
                 {
                     FireStateUpdated();
                 }
             }
         }
 
-        public GOAPStateFloat(string stateName, float initialValue) 
+        public GOAPStateFloat(string stateName, float initialValue)
             : base(stateName, null, initialValue)
         {
             floatValue = initialValue;
-        }
-
-        public override void SetValue(object value, bool fireEvent = true)
-        {
-            floatValue = value is float f ? f : float.Parse(value.ToString());
-            if (fireEvent)
-            {
-                FireStateUpdated();
-            }
         }
 
         public override Type GetValueType() => typeof(float);

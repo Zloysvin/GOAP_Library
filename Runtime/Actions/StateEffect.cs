@@ -74,7 +74,7 @@ namespace GOAP
             var state = manager.GetState(stateNameToUse);
             if (state != null)
             {
-                state.SetValue(NewValue);
+                state.Value = NewValue;
             }
             else
             {

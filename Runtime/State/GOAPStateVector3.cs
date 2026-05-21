@@ -14,36 +14,21 @@ namespace GOAP
         public override object Value
         {
             get => vectorValue;
-            set => vectorValue = value is Vector3 v ? v : ParseVector3(value.ToString());
-        }
-
-        public Vector3 VectorValue
-        {
-            get => vectorValue;
             set
             {
                 var oldValue = vectorValue;
-                vectorValue = value;
-                if (oldValue != value)
+                vectorValue = value is Vector3 v ? v : ParseVector3(value.ToString());
+                if (oldValue != vectorValue)
                 {
                     FireStateUpdated();
                 }
             }
         }
 
-        public GOAPStateVector3(string stateName, Vector3 initialValue) 
+        public GOAPStateVector3(string stateName, Vector3 initialValue)
             : base(stateName, null, initialValue)
         {
             vectorValue = initialValue;
-        }
-
-        public override void SetValue(object value, bool fireEvent = true)
-        {
-            vectorValue = value is Vector3 v ? v : ParseVector3(value.ToString());
-            if (fireEvent)
-            {
-                FireStateUpdated();
-            }
         }
 
         public override Type GetValueType() => typeof(Vector3);

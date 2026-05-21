@@ -122,7 +122,7 @@ namespace GOAP
         {
             if (TargetState != null)
             {
-                TargetState.SetValue(value);
+                TargetState.Value = value;
             }
         }
 

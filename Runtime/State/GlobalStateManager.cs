@@ -179,7 +179,7 @@ namespace GOAP
         {
             if (stateRegistry.TryGetValue(stateName, out var state))
             {
-                state.SetValue(value);
+                state.Value = value;
             }
             else
             {
