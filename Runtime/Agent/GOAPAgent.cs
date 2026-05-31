@@ -52,6 +52,14 @@ namespace GOAP
         public int CurrentPlanIndex => currentPlanIndex;
         public bool IsPlanning => isPlanning;
         public bool IsExecutingAction => isExecutingAction;
+
+        /// <summary>
+        /// The currently executing action, or null if the agent is idle.
+        /// Useful for external systems (e.g., AI controllers, animation events)
+        /// to inspect which action is active and call CompleteCurrentAction().
+        /// </summary>
+        public GOAPAction CurrentAction { get; private set; }
+
         public float UpdateInterval => updateInterval > 0 ? updateInterval : 0.5f;
 
         private void Awake()
@@ -144,6 +152,7 @@ namespace GOAP
             if (action.CanExecute(stateManager))
             {
                 isExecutingAction = true;
+                CurrentAction = action;
                 LogDebug($"Executing action: {action.ActionName}");
                 
                 action.OnActionComplete += OnActionCompletedEvent;
@@ -175,6 +184,7 @@ namespace GOAP
 
             currentPlanIndex++;
             isExecutingAction = false;
+            CurrentAction = null;
 
             if (currentPlanIndex < currentPlan.Count)
             {
@@ -203,6 +213,7 @@ namespace GOAP
 
             currentPlanIndex++;
             isExecutingAction = false;
+            CurrentAction = null;
 
             if (currentPlanIndex < currentPlan.Count)
             {
@@ -222,6 +233,7 @@ namespace GOAP
         {
             isPlanning = false;
             isExecutingAction = false;
+            CurrentAction = null;
             currentPlan.Clear();
             currentPlanIndex = 0;
             LogDebug("Planning stopped.");
@@ -314,6 +326,68 @@ namespace GOAP
                     Debug.Log($"{prefix}- {currentPlan[i]?.ActionName}");
                 }
             }
+        }
+
+        /// <summary>
+        /// Completes the currently executing action and advances the plan.
+        /// Effects are applied automatically (if ApplyEffectsAutomatically is true).
+        ///
+        /// Call this from external code (e.g., AI movement controllers, animation events,
+        /// interaction systems) when the action's work is actually done in the game world.
+        ///
+        /// Example usage:
+        /// <code>
+        /// // In your AI movement controller, after the door finishes opening:
+        /// goapAgent.CompleteCurrentAction();
+        /// </code>
+        /// </summary>
+        public void CompleteCurrentAction()
+        {
+            if (!isExecutingAction || CurrentAction == null)
+            {
+                LogDebug("CompleteCurrentAction called but no action is executing.");
+                return;
+            }
+
+            LogDebug($"Completing current action (external): {CurrentAction.ActionName}");
+            CurrentAction.Complete(stateManager);
+        }
+
+        /// <summary>
+        /// Interrupts the currently executing action and rolls back its effects.
+        /// The plan is cleared — the agent will re-plan on the next Update cycle.
+        ///
+        /// Call this from external code (e.g., when the agent takes damage, the target dies,
+        /// or any condition changes that invalidates the current action).
+        ///
+        /// Example usage:
+        /// <code>
+        /// // If the agent takes damage while waiting for a door to open:
+        /// goapAgent.InterruptCurrentAction();
+        /// </code>
+        /// </summary>
+        public void InterruptCurrentAction()
+        {
+            if (!isExecutingAction || CurrentAction == null)
+            {
+                LogDebug("InterruptCurrentAction called but no action is executing.");
+                return;
+            }
+
+            var action = CurrentAction;
+            LogDebug($"Interrupting current action (external): {action.ActionName}");
+
+            // Unsubscribe from the action's completion event to prevent double-trigger
+            action.OnActionComplete -= OnActionCompletedEvent;
+
+            // Roll back effects and fire OnActionFailed
+            action.Interrupt(stateManager);
+
+            // Reset agent state
+            isExecutingAction = false;
+            CurrentAction = null;
+            currentPlan.Clear();
+            currentPlanIndex = 0;
         }
 
         private void LogDebug(string message)

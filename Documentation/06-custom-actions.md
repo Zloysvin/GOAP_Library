@@ -480,3 +480,182 @@ protected override void OnExecute(AgentStateManager agentState)
 - Check component references exist
 - Verify agent has required components
 - Use null-conditional operators (`?.`)
+
+---
+
+## Externally-Driven Actions (New Pattern)
+
+### The Problem
+
+In the standard pattern, all completion logic lives **inside** the action class (in [`OnExecute()`](Runtime/Actions/GOAPAction.cs:140) or a coroutine it starts). This forces you to write polling coroutines for actions whose completion depends on external events:
+
+```csharp
+// ❌ Clunky — polling every frame inside the action
+protected override void OnExecute(AgentStateManager agentState)
+{
+    StartCoroutine(WaitForDoorToOpen(agentState));
+}
+
+private IEnumerator WaitForDoorToOpen(AgentStateManager agentState)
+{
+    while (!door.IsOpen)  // Polling every frame!
+    {
+        yield return null;
+    }
+    Complete(agentState);
+}
+```
+
+### The Solution
+
+The GOAPAgent now exposes [`CurrentAction`](Runtime/Agent/GOAPAgent.cs:61), [`CompleteCurrentAction()`](Runtime/Agent/GOAPAgent.cs:344), and [`InterruptCurrentAction()`](Runtime/Agent/GOAPAgent.cs:370) so external code can drive action completion directly.
+
+**How the event chain works:**
+
+```
+External code (e.g. AI controller)        GOAPAgent                    GOAPAction
+         │                                      │                          │
+         ├── CompleteCurrentAction()───────────►│                          │
+         │                                      ├── CurrentAction.Complete()►│
+         │                                      │                          ├── isComplete = true
+         │                                      │                          ├── OnActionComplete event
+         │                                      │◄─────────────────────────┤
+         │                                      ├── OnActionCompletedEvent()
+         │                                      │   • fires OnActionCompleted
+         │                                      │   • advances plan index
+         │                                      │   • ExecuteNextAction()
+         │◄─────────────────────────────────────┤
+```
+
+### Pattern 5: Event-Driven Action (No Polling!)
+
+The action class just starts the interaction and returns immediately. External code calls `CompleteCurrentAction()` when done:
+
+```csharp
+// ====== Custom Action ======
+public class OpenDoorAction : GOAPActionDefault
+{
+    public OpenDoorAction(GOAPActionData data) : base(data) { }
+
+    protected override void OnExecute(AgentStateManager agentState)
+    {
+        // Just start the interaction — don't poll!
+        // The AI movement controller handles the actual door opening.
+        var agent = agentState.GetComponent<GOAPAgent>();
+        var controller = agent.GetComponent<AIMovementController>();
+        controller.InteractWithDoor("front_door");
+
+        // ✅ OnExecute returns immediately.
+        // External code will call agent.CompleteCurrentAction() when door opens.
+    }
+}
+
+// ====== AI Movement Controller (completely separate from GOAP) ======
+public class AIMovementController : MonoBehaviour
+{
+    private GOAPAgent goapAgent;
+
+    void Awake()
+    {
+        goapAgent = GetComponent<GOAPAgent>();
+    }
+
+    public void InteractWithDoor(string doorId)
+    {
+        var door = DoorManager.GetDoor(doorId);
+        StartCoroutine(MoveToAndOpen(door));
+    }
+
+    private IEnumerator MoveToAndOpen(Door door)
+    {
+        // Move to door position
+        while (Vector3.Distance(transform.position, door.InteractPoint) > 1f)
+        {
+            yield return null;
+        }
+
+        // Play open animation
+        door.Open();
+        yield return new WaitForSeconds(0.5f);
+
+        // ✅ Tell GOAP the action is complete!
+        // Effects are applied automatically (if ApplyEffectsAutomatically is true).
+        goapAgent.CompleteCurrentAction();
+    }
+}
+```
+
+### Pattern 6: Animation-Driven Action
+
+When an animation event should signal completion:
+
+```csharp
+public class PlayAnimationAction : GOAPActionDefault
+{
+    public PlayAnimationAction(GOAPActionData data) : base(data) { }
+
+    protected override void OnExecute(AgentStateManager agentState)
+    {
+        var agent = agentState.GetComponent<GOAPAgent>();
+        var animator = agent.GetComponent<Animator>();
+
+        // Play animation — it will tell us when it's done
+        animator.SetTrigger("ExecuteAction");
+
+        // Subscribe to animation event for completion
+        var animEventHandler = agent.GetComponent<AnimationEventHandler>();
+        animEventHandler.OnAnimationComplete += () =>
+        {
+            agent.CompleteCurrentAction();
+        };
+    }
+}
+```
+
+### Pattern 7: Inspecting the Current Action from External Code
+
+Use [`CurrentAction`](Runtime/Agent/GOAPAgent.cs:61) to inspect what the agent is doing:
+
+```csharp
+public class MyActionSystem : MonoBehaviour
+{
+    private GOAPAgent agent;
+
+    void Update()
+    {
+        // Check what action the agent is currently executing
+        if (agent.CurrentAction?.ActionName == "MoveToTarget")
+        {
+            // Manually handle this action's movement
+            MoveAgent();
+
+            if (HasArrived())
+            {
+                agent.CompleteCurrentAction();
+            }
+        }
+    }
+}
+```
+
+### Pattern 8: Interrupting an Externally-Driven Action
+
+If conditions change while waiting for external completion (e.g., the agent takes damage, the target dies), call [`InterruptCurrentAction()`](Runtime/Agent/GOAPAgent.cs:370):
+
+```csharp
+public void OnDamageTaken()
+{
+    // Rolls back effects, clears the plan, and lets the agent re-plan
+    goapAgent.InterruptCurrentAction();
+}
+```
+
+### Important Notes
+
+| Consideration | Detail |
+|---------------|--------|
+| **Thread safety** | Call `CompleteCurrentAction()` from the main thread (all Unity callbacks/events run on the main thread) |
+| **Calling when idle** | If no action is executing, the method logs a warning and safely returns |
+| **Effects** | If `ApplyEffectsAutomatically` is true on the action data asset, effects are applied automatically when `CompleteCurrentAction()` completes the action |
+| **Rollback** | `InterruptCurrentAction()` automatically rolls back any effects the action may have already applied |
+| **Re-planning** | After `InterruptCurrentAction()`, the agent will re-plan on the next Update cycle |
